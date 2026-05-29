@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KalshiBot Terminal — Demo</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3"></script>
+<style>
+  :root {
+    --bg: #0a0e14; --panel: #111820; --border: #1e2a38; --text: #c5cdd8;
+    --text-dim: #5c6a7a; --green: #00e676; --red: #ff1744; --amber: #ffab00;
+    --blue: #2196f3; --cyan: #00e5ff; --orange: #ff6d00; --header-bg: #0d1117;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'SF Mono','Fira Code','Cascadia Code','Consolas',monospace; background: var(--bg); color: var(--text); font-size: 12px; line-height: 1.4; overflow-x: hidden; }
+
+  .demo-banner {
+    background: linear-gradient(90deg, #ff6d00, #ffab00);
+    color: #000; font-weight: 700; font-size: 11px; letter-spacing: 1.5px;
+    text-transform: uppercase; text-align: center; padding: 6px 16px;
+    position: sticky; top: 0; z-index: 200;
+  }
+
+  .topbar { background: var(--header-bg); border-bottom: 1px solid var(--border); padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 33px; z-index: 100; }
+  .topbar-left { display: flex; align-items: center; gap: 16px; }
+  .topbar .logo { color: var(--cyan); font-size: 14px; font-weight: 700; letter-spacing: 1px; }
+  .topbar .env-badge { padding: 2px 8px; border-radius: 3px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+  .env-demo { background: var(--amber); color: #000; }
+  .topbar-right { display: flex; align-items: center; gap: 16px; color: var(--text-dim); }
+  .topbar-right .balance { color: var(--green); font-size: 14px; font-weight: 600; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .status-dot.live { background: var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .ticker-tape { background: #080c10; border-bottom: 1px solid var(--border); overflow: hidden; white-space: nowrap; font-size: 11px; height: 28px; line-height: 28px; }
+  .ticker-track { display: flex; width: max-content; will-change: transform; }
+  .ticker-tape:hover .ticker-track { animation-play-state: paused; }
+  .ticker-item { display: inline-flex; align-items: center; padding: 0 20px; border-right: 1px solid var(--border); gap: 8px; flex-shrink: 0; }
+  .ticker-item .t-name { color: var(--cyan); font-weight: 600; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+  .ticker-item .t-lbl { color: var(--text-dim); font-size: 10px; }
+  .ticker-item .t-yes { color: var(--green); }
+  .ticker-item .t-no { color: var(--red); }
+  .ticker-item .t-ret { font-weight: 600; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto; gap: 1px; background: var(--border); min-height: calc(100vh - 97px); }
+  .panel { background: var(--panel); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .panel-header { padding: 8px 12px; background: var(--header-bg); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+  .panel-header h2 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: var(--cyan); }
+  .panel-body { padding: 8px 12px; overflow-y: auto; flex: 1; }
+  .panel-full { grid-column: 1 / -1; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; padding: 6px 8px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--panel); }
+  th.right, td.right { text-align: right; }
+  td { padding: 5px 8px; border-bottom: 1px solid rgba(30,42,56,0.5); white-space: nowrap; }
+  tr:hover td { background: rgba(33,150,243,0.05); }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { background: rgba(33,150,243,0.1); }
+  tr.selected td { background: rgba(0,229,255,0.08); }
+  tr.selected td:first-child { border-left: 2px solid var(--cyan); }
+  .pos { color: var(--green); } .neg { color: var(--red); } .dim { color: var(--text-dim); } .amber { color: var(--amber); } .cyan { color: var(--cyan); }
+
+  .btn { padding: 3px 10px; border: 1px solid var(--border); background: transparent; color: var(--text); font-family: inherit; font-size: 11px; cursor: pointer; border-radius: 3px; transition: all 0.15s; }
+  .btn:hover { background: rgba(255,255,255,0.05); }
+  .btn-refresh { border-color: var(--cyan); color: var(--cyan); }
+  .btn-refresh:hover { background: var(--cyan); color: #000; }
+  .btn-sm { padding: 2px 6px; font-size: 10px; }
+  .btn-trade { border-color: var(--orange); color: var(--orange); font-weight: 700; letter-spacing: 1px; }
+  .btn-trade:hover { background: var(--orange); color: #000; }
+
+  .summary-row { display: flex; gap: 12px; padding: 8px 0; flex-wrap: wrap; }
+  .stat-card { background: rgba(0,0,0,0.3); border: 1px solid var(--border); border-radius: 4px; padding: 8px 14px; flex: 1; min-width: 120px; }
+  .stat-card .label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+  .stat-card .value { font-size: 18px; font-weight: 700; margin-top: 2px; }
+
+  .chart-container { position: relative; height: 250px; padding: 8px; }
+
+  .legs-placeholder { text-align: center; padding: 40px 20px; color: var(--text-dim); }
+  .legs-placeholder .icon { font-size: 24px; margin-bottom: 8px; }
+
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 200; align-items: center; justify-content: center; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; width: 600px; max-height: 80vh; overflow-y: auto; padding: 20px; }
+  .modal h3 { color: var(--cyan); margin-bottom: 12px; font-size: 13px; }
+  .modal .close-btn { float: right; cursor: pointer; color: var(--text-dim); font-size: 18px; }
+  .modal .close-btn:hover { color: var(--text); }
+  .modal-kv { display: grid; grid-template-columns: 140px 1fr; gap: 4px 12px; margin: 10px 0; }
+  .modal-kv dt { color: var(--text-dim); } .modal-kv dd { color: var(--text); }
+
+  .trade-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 200; align-items: center; justify-content: center; }
+  .trade-overlay.open { display: flex; }
+  .trade-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; width: 500px; padding: 28px; }
+  .trade-panel h2 { color: var(--orange); font-size: 14px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 16px; }
+  .demo-note { background: rgba(255,109,0,0.1); border: 1px solid rgba(255,109,0,0.3); border-radius: 4px; padding: 12px 16px; font-size: 11px; color: var(--amber); line-height: 1.5; }
+
+  .toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 300; }
+  .toast { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 10px 16px; margin-top: 8px; font-size: 12px; animation: slideIn 0.3s; max-width: 350px; }
+  .toast.success { border-left: 3px solid var(--green); }
+  .toast.error { border-left: 3px solid var(--red); }
+  @keyframes slideIn { from{transform:translateX(100%);opacity:0} to{transform:translateX(0);opacity:1} }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .panel-full { grid-column: 1; } }
+</style>
+</head>
+<body>
+
+<div class="demo-banner">⚡ Demo Mode — Static mock data. Real terminal requires local Python + Kalshi API credentials.</div>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="logo">KALSHI TERMINAL</span>
+    <span class="env-badge env-demo">demo</span>
+  </div>
+  <div class="topbar-right">
+    <button class="btn btn-trade" onclick="openTradePanel()">TRADE</button>
+    <span><span class="status-dot live" id="statusDot"></span> <span id="statusText">CONNECTING</span></span>
+    <span>BAL: <span class="balance" id="balanceDisplay">--</span></span>
+    <span class="dim" id="clockDisplay"></span>
+  </div>
+</div>
+
+<div class="ticker-tape" id="tickerTape">
+  <div class="ticker-track" id="tickerTrack"></div>
+</div>
+
+<div class="grid">
+  <div class="panel panel-full">
+    <div class="panel-header">
+      <h2>Portfolio Positions</h2>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="dim" id="lastUpdate">--</span>
+        <button class="btn btn-refresh btn-sm" onclick="refreshAll()">REFRESH</button>
+      </div>
+    </div>
+    <div class="panel-body" style="padding:0;">
+      <div class="summary-row" style="padding:8px 12px;">
+        <div class="stat-card"><div class="label">Positions</div><div class="value" id="statPositions">--</div></div>
+        <div class="stat-card"><div class="label">Total Cost</div><div class="value" id="statCost">--</div></div>
+        <div class="stat-card"><div class="label">Unrealized P/L</div><div class="value" id="statPL">--</div></div>
+        <div class="stat-card"><div class="label">Return</div><div class="value" id="statReturn">--</div></div>
+      </div>
+      <table>
+        <thead><tr>
+          <th>Ticker</th><th>Side</th><th class="right">Qty</th><th class="right">Avg Cost</th>
+          <th class="right">Bid</th><th class="right">P/L ea</th><th class="right">P/L Total</th>
+          <th class="right">Return</th><th class="right">Action</th>
+        </tr></thead>
+        <tbody id="positionsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <h2>Price Chart</h2>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="dim" id="chartLabel">Click a position to chart</span>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div id="chartInfo" style="display:none; padding:0 0 6px 0;">
+        <span id="chartTickerName" class="cyan" style="font-weight:600;"></span>
+        <span class="dim" style="margin-left:8px;">YES: <span id="chartYesBid" class="pos">--</span>/<span id="chartYesAsk">--</span></span>
+        <span class="dim" style="margin-left:8px;">NO: <span id="chartNoBid" class="neg">--</span>/<span id="chartNoAsk">--</span></span>
+      </div>
+      <div class="chart-container"><canvas id="priceChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header"><h2 id="legsTitle">Event Legs</h2></div>
+    <div class="panel-body" style="padding:0;" id="legsPanel">
+      <div class="legs-placeholder"><div class="icon">« »</div>Click a position to see event legs</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <h2>Recent Fills</h2>
+      <button class="btn btn-sm" onclick="loadFills()">LOAD</button>
+    </div>
+    <div class="panel-body" style="padding:0;">
+      <table><thead><tr>
+        <th>Time</th><th>Ticker</th><th>Side</th><th>Action</th><th class="right">Price</th><th class="right">Qty</th>
+      </tr></thead>
+      <tbody id="fillsBody">
+        <tr><td colspan="6" class="dim" style="text-align:center;padding:20px;">Click LOAD</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <h2>Resting Orders</h2>
+      <button class="btn btn-sm" onclick="loadOrders()">LOAD</button>
+    </div>
+    <div class="panel-body" style="padding:0;">
+      <table><thead><tr>
+        <th>Ticker</th><th>Side</th><th class="right">Price</th><th class="right">Qty</th><th>Created</th>
+      </tr></thead>
+      <tbody id="ordersBody">
+        <tr><td colspan="5" class="dim" style="text-align:center;padding:20px;">Click LOAD</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="marketModal">
+  <div class="modal">
+    <span class="close-btn" onclick="closeModal()">&times;</span>
+    <h3 id="modalTitle">Market Details</h3>
+    <dl class="modal-kv" id="modalContent"></dl>
+  </div>
+</div>
+
+<div class="trade-overlay" id="tradeOverlay">
+  <div class="trade-panel">
+    <h2>Trade Execution</h2>
+    <div class="demo-note">
+      <strong>Demo Mode</strong> — Trade execution is disabled in this static demo.<br><br>
+      The real Kalshi Terminal connects to your live Kalshi account via API, supports autonomous trading cycles, configurable risk limits, and real-time order management.<br><br>
+      <a href="https://github.com/vibingwithtyler/kalshi-dashboard" style="color:var(--cyan);">→ View source on GitHub</a>
+    </div>
+    <div style="margin-top:16px;text-align:right;">
+      <button class="btn" onclick="closeTradePanel()">CLOSE</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toasts"></div>
+
+<script>
+// ── Mock data ──────────────────────────────────────────────────────────────
+const MOCK_POSITIONS = [
+  { ticker: 'KXMLB-23-NYY-JUN02', title: 'Will the New York Yankees win today?', side: 'yes', count: 10, avg_cost_cents: 42, current_bid: 58, current_ask: 60, yes_bid: 58, yes_ask: 60, no_bid: 40, no_ask: 42, profit_per_contract: 16, total_profit_cents: 160, return_pct: 38.1, sport: 'MLB', yes_sub_title: 'New York Yankees' },
+  { ticker: 'KXNBA-23-BOS-G7', title: 'Will the Boston Celtics win Game 7?', side: 'yes', count: 5, avg_cost_cents: 68, current_bid: 54, current_ask: 56, yes_bid: 54, yes_ask: 56, no_bid: 44, no_ask: 46, profit_per_contract: -14, total_profit_cents: -70, return_pct: -20.6, sport: 'NBA', yes_sub_title: 'Boston Celtics' },
+  { ticker: 'KXMLB-23-JUDGE-HR', title: 'Aaron Judge: 1+ home runs today', side: 'yes', count: 20, avg_cost_cents: 15, current_bid: 22, current_ask: 24, yes_bid: 22, yes_ask: 24, no_bid: 76, no_ask: 78, profit_per_contract: 7, total_profit_cents: 140, return_pct: 46.7, sport: 'MLB', yes_sub_title: 'Aaron Judge' },
+  { ticker: 'KXMLB-23-SOX-OVER', title: 'Red Sox over 7.5 runs vs Yankees', side: 'no', count: 8, avg_cost_cents: 44, current_bid: 38, current_ask: 40, yes_bid: 60, yes_ask: 62, no_bid: 38, no_ask: 40, profit_per_contract: 6, total_profit_cents: 48, return_pct: 13.6, sport: 'MLB', no_sub_title: 'over 7.5 runs' },
+  { ticker: 'KXNHL-23-EDM-G5', title: 'Will the Edmonton Oilers win Game 5?', side: 'yes', count: 6, avg_cost_cents: 51, current_bid: 63, current_ask: 65, yes_bid: 63, yes_ask: 65, no_bid: 35, no_ask: 37, profit_per_contract: 12, total_profit_cents: 72, return_pct: 23.5, sport: 'NHL', yes_sub_title: 'Edmonton Oilers' },
+];
+
+const MOCK_FILLS = [
+  { created_time: '2026-05-28T14:23:11Z', ticker: 'KXMLB-23-NYY-JUN02', side: 'yes', action: 'buy', yes_price: 42, count: 10 },
+  { created_time: '2026-05-28T13:45:02Z', ticker: 'KXNBA-23-BOS-G7', side: 'yes', action: 'buy', yes_price: 68, count: 5 },
+  { created_time: '2026-05-28T12:11:47Z', ticker: 'KXMLB-23-JUDGE-HR', side: 'yes', action: 'buy', yes_price: 15, count: 20 },
+  { created_time: '2026-05-28T11:30:22Z', ticker: 'KXMLB-23-SOX-OVER', side: 'no', action: 'buy', yes_price: 56, count: 8 },
+  { created_time: '2026-05-28T10:05:38Z', ticker: 'KXNHL-23-EDM-G5', side: 'yes', action: 'buy', yes_price: 51, count: 6 },
+];
+
+function mockPriceHistory(ticker) {
+  const pos = MOCK_POSITIONS.find(p => p.ticker === ticker);
+  const base = pos ? pos.avg_cost_cents : 40;
+  const end = pos ? pos.current_bid : base;
+  const now = Date.now();
+  const points = [];
+  let price = base;
+  for (let i = 48; i >= 1; i--) {
+    price = Math.max(2, Math.min(97, price + (Math.random() - 0.47) * 2.5));
+    points.push({ time: new Date(now - i * 10 * 60 * 1000).toISOString(), bid: Math.round(price) });
+  }
+  points.push({ time: new Date(now).toISOString(), bid: end });
+  return { history: points };
+}
+
+// ── Mock API ───────────────────────────────────────────────────────────────
+async function api(path) {
+  await new Promise(r => setTimeout(r, 150 + Math.random() * 200));
+  if (path === '/api/account') return { balance_dollars: '342.17' };
+  if (path === '/api/positions') return {
+    positions: MOCK_POSITIONS,
+    summary: { total_positions: 5, total_cost_cents: 1658, total_pl_cents: 350, total_return_pct: 21.1 }
+  };
+  if (path.startsWith('/api/price-history/')) {
+    const ticker = decodeURIComponent(path.replace('/api/price-history/', ''));
+    return mockPriceHistory(ticker);
+  }
+  if (path.startsWith('/api/event-legs/')) {
+    const ticker = decodeURIComponent(path.replace('/api/event-legs/', ''));
+    const pos = MOCK_POSITIONS.find(p => p.ticker === ticker);
+    return { main_event: { title: pos ? pos.title : 'Event', sub_title: pos ? pos.sport : '', legs: [], category: '' }, associated_events: [], sport: pos ? pos.sport : null, game_info: [] };
+  }
+  if (path.startsWith('/api/live-score')) return { games: [] };
+  if (path.startsWith('/api/market/')) {
+    const ticker = decodeURIComponent(path.replace('/api/market/', ''));
+    const pos = MOCK_POSITIONS.find(p => p.ticker === ticker);
+    return { market: { title: pos ? pos.title : ticker, status: 'active', yes_bid_dollars: pos ? '$0.' + pos.yes_bid : '--', yes_ask_dollars: pos ? '$0.' + pos.yes_ask : '--', no_bid_dollars: pos ? '$0.' + pos.no_bid : '--', no_ask_dollars: pos ? '$0.' + pos.no_ask : '--', last_price_dollars: pos ? '$0.' + pos.current_bid : '--', volume_fp: 4200 + Math.floor(Math.random()*3000), open_interest_fp: 800 + Math.floor(Math.random()*600), close_time: 'Today 11:59 PM', result: null } };
+  }
+  if (path.startsWith('/api/fills')) return { fills: MOCK_FILLS };
+  if (path.startsWith('/api/orders')) return { orders: [] };
+  if (path.startsWith('/api/trade-status')) return { running: false, log: [], total_log_entries: 0, cycle: 0, total_cycles: 1, results_count: 0, autonomous: false };
+  return {};
+}
+async function apiPost(path) {
+  await new Promise(r => setTimeout(r, 200));
+  return { error: 'Demo mode — not available' };
+}
+
+// ── State ──────────────────────────────────────────────────────────────────
+let positions = [];
+let priceChart = null;
+let selectedTicker = null;
+let selectedPosition = null;
+let tickerAnimId = null;
+
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clockDisplay').textContent =
+    now.toLocaleTimeString('en-US', { hour12: false }) + ' ' +
+    now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+function toast(msg, type='success') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 5000);
+}
+function shortStr(s, n) { return s && s.length > n ? s.substring(0, n-3) + '...' : (s || ''); }
+
+function positionDisplayName(p) {
+  if (p.side === 'no') {
+    const subject = p.no_sub_title || p.yes_sub_title || '';
+    if (subject) return `NO: ${subject}`;
+  }
+  if (p.side === 'yes') {
+    const subject = p.yes_sub_title || '';
+    if (subject && p.title) return `${subject} — ${shortStr(p.title, 30)}`;
+  }
+  return p.title || p.ticker;
+}
+
+async function loadAccount() {
+  try {
+    const data = await api('/api/account');
+    document.getElementById('balanceDisplay').textContent = '$' + data.balance_dollars;
+    document.getElementById('statusDot').className = 'status-dot live';
+    document.getElementById('statusText').textContent = 'LIVE';
+  } catch (e) {
+    document.getElementById('statusDot').className = 'status-dot error';
+    document.getElementById('statusText').textContent = 'ERROR';
+  }
+}
+
+function buildTickerTape() {
+  const track = document.getElementById('tickerTrack');
+  if (!positions.length) { track.innerHTML = ''; return; }
+  const html = positions.map(p => {
+    const retCls = p.return_pct > 0 ? 'pos' : (p.return_pct < 0 ? 'neg' : 'dim');
+    const arrow = p.return_pct > 0 ? '▲' : (p.return_pct < 0 ? '▼' : '▬');
+    const label = shortStr(positionDisplayName(p), 30);
+    return `<div class="ticker-item"><span class="t-name">${label}</span><span class="t-lbl">Y:</span><span class="t-yes">${p.yes_bid}c</span><span class="t-lbl">N:</span><span class="t-no">${p.no_bid}c</span><span class="t-ret ${retCls}">${arrow} ${p.return_pct > 0 ? '+' : ''}${p.return_pct}%</span></div>`;
+  }).join('');
+  track.innerHTML = html + html;
+  startTickerScroll();
+}
+
+function startTickerScroll() {
+  if (tickerAnimId) cancelAnimationFrame(tickerAnimId);
+  const track = document.getElementById('tickerTrack');
+  const tape = document.getElementById('tickerTape');
+  let offset = 0; const speed = 0.5; let paused = false;
+  tape.onmouseenter = () => { paused = true; };
+  tape.onmouseleave = () => { paused = false; };
+  function step() {
+    if (!paused) {
+      offset -= speed;
+      const halfWidth = track.scrollWidth / 2;
+      if (Math.abs(offset) >= halfWidth) offset = 0;
+      track.style.transform = `translateX(${offset}px)`;
+    }
+    tickerAnimId = requestAnimationFrame(step);
+  }
+  step();
+}
+
+async function loadPositions() {
+  try {
+    const data = await api('/api/positions');
+    positions = data.positions;
+    const summary = data.summary;
+
+    document.getElementById('statPositions').textContent = summary.total_positions;
+    document.getElementById('statCost').textContent = '$' + (summary.total_cost_cents / 100).toFixed(2);
+
+    const plEl = document.getElementById('statPL');
+    plEl.textContent = (summary.total_pl_cents >= 0 ? '+' : '') + '$' + (summary.total_pl_cents / 100).toFixed(2);
+    plEl.className = 'value ' + (summary.total_pl_cents >= 0 ? 'pos' : 'neg');
+
+    const retEl = document.getElementById('statReturn');
+    retEl.textContent = (summary.total_return_pct >= 0 ? '+' : '') + summary.total_return_pct + '%';
+    retEl.className = 'value ' + (summary.total_return_pct >= 0 ? 'pos' : 'neg');
+
+    const tbody = document.getElementById('positionsBody');
+    tbody.innerHTML = positions.map(p => {
+      const plClass = p.profit_per_contract > 0 ? 'pos' : (p.profit_per_contract < 0 ? 'neg' : 'dim');
+      const retClass = p.return_pct > 0 ? 'pos' : (p.return_pct < 0 ? 'neg' : 'dim');
+      const sel = p.ticker === selectedTicker ? ' selected' : '';
+      const displayName = shortStr(positionDisplayName(p), 45);
+      return `<tr class="clickable${sel}" onclick="selectPosition('${p.ticker}')" ondblclick="showMarketDetail('${p.ticker}')">
+        <td title="${p.ticker}">${displayName}</td>
+        <td><span class="${p.side === 'yes' ? 'pos' : 'neg'}">${p.side.toUpperCase()}</span></td>
+        <td class="right">${p.count}</td>
+        <td class="right">${p.avg_cost_cents}c</td>
+        <td class="right">${p.current_bid > 0 ? p.current_bid + 'c' : '<span class="dim">--</span>'}</td>
+        <td class="right ${plClass}">${p.profit_per_contract > 0 ? '+' : ''}${p.profit_per_contract}c</td>
+        <td class="right ${plClass}">${p.total_profit_cents > 0 ? '+' : ''}${p.total_profit_cents}c</td>
+        <td class="right ${retClass}">${p.return_pct > 0 ? '+' : ''}${p.return_pct}%</td>
+        <td class="right"><span class="dim" style="font-size:10px;">demo</span></td>
+      </tr>`;
+    }).join('');
+
+    buildTickerTape();
+    document.getElementById('lastUpdate').textContent = 'Updated ' + new Date().toLocaleTimeString('en-US', { hour12: false });
+  } catch (e) {
+    toast('Failed to load positions', 'error');
+  }
+}
+
+function selectPosition(ticker) {
+  selectedTicker = ticker;
+  selectedPosition = positions.find(p => p.ticker === ticker);
+  document.querySelectorAll('#positionsBody tr').forEach(tr => tr.classList.remove('selected'));
+  document.querySelectorAll('#positionsBody tr').forEach(tr => {
+    if (tr.getAttribute('onclick')?.includes(ticker)) tr.classList.add('selected');
+  });
+  if (selectedPosition) updateChartInfo(selectedPosition);
+  updateChart();
+  loadEventLegs(ticker);
+}
+
+function updateChartInfo(p) {
+  document.getElementById('chartLabel').style.display = 'none';
+  document.getElementById('chartInfo').style.display = 'block';
+  document.getElementById('chartTickerName').textContent = shortStr(p.title || p.ticker, 50);
+  document.getElementById('chartYesBid').textContent = p.yes_bid + 'c';
+  document.getElementById('chartYesAsk').textContent = p.yes_ask + 'c';
+  document.getElementById('chartNoBid').textContent = p.no_bid + 'c';
+  document.getElementById('chartNoAsk').textContent = p.no_ask + 'c';
+}
+
+function initChart() {
+  const ctx = document.getElementById('priceChart').getContext('2d');
+  priceChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      datasets: [
+        { label: 'Bid Price', data: [], borderColor: '#00e5ff', backgroundColor: 'rgba(0,229,255,0.1)', borderWidth: 1.5, pointRadius: 2, pointBackgroundColor: '#00e5ff', fill: true, tension: 0.3 },
+        { label: 'Cost Basis', data: [], borderColor: 'rgba(255,171,0,0.5)', borderWidth: 1, borderDash: [5, 3], pointRadius: 0, fill: false },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+      scales: {
+        x: { type: 'time', time: { unit: 'minute', displayFormats: { minute: 'HH:mm' } }, grid: { color: 'rgba(30,42,56,0.5)' }, ticks: { color: '#5c6a7a', font: { size: 10, family: 'monospace' } } },
+        y: { grid: { color: 'rgba(30,42,56,0.5)' }, ticks: { color: '#5c6a7a', font: { size: 10, family: 'monospace' }, callback: v => v + 'c' } },
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { backgroundColor: '#111820', titleColor: '#c5cdd8', bodyColor: '#c5cdd8', borderColor: '#1e2a38', borderWidth: 1, titleFont: { family: 'monospace', size: 11 }, bodyFont: { family: 'monospace', size: 11 }, callbacks: { label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y + 'c' } },
+      },
+    },
+  });
+}
+
+async function updateChart() {
+  if (!selectedTicker || !priceChart) return;
+  try {
+    const data = await api(`/api/price-history/${encodeURIComponent(selectedTicker)}`);
+    const points = data.history.map(h => ({ x: new Date(h.time), y: h.bid }));
+    const p = positions.find(pos => pos.ticker === selectedTicker);
+    const costBasis = p ? p.avg_cost_cents : 0;
+    priceChart.data.datasets[0].data = points;
+    priceChart.data.datasets[0].label = (p?.title || selectedTicker) + ' Bid';
+    if (points.length > 0 && costBasis > 0) {
+      priceChart.data.datasets[1].data = [{ x: points[0].x, y: costBasis }, { x: points[points.length-1].x, y: costBasis }];
+    } else { priceChart.data.datasets[1].data = []; }
+    priceChart.update('none');
+  } catch (e) {}
+}
+
+async function loadEventLegs(ticker) {
+  const panel = document.getElementById('legsPanel');
+  try {
+    const data = await api(`/api/event-legs/${encodeURIComponent(ticker)}`);
+    const pos = positions.find(p => p.ticker === ticker);
+    document.getElementById('legsTitle').textContent = shortStr(pos?.title || 'Event Legs', 30);
+    panel.innerHTML = `<div style="padding:12px 16px;color:var(--text-dim);font-size:11px;">
+      <div style="margin-bottom:8px;"><span class="cyan" style="font-weight:600;">${data.main_event?.title || ticker}</span></div>
+      <div style="margin-bottom:4px;">${data.main_event?.sub_title || ''}</div>
+      <div style="margin-top:12px;padding:8px;background:rgba(0,0,0,0.2);border-radius:3px;">
+        ${data.sport ? `<span class="amber">Sport: ${data.sport}</span>` : '<span>Non-sport market</span>'}<br>
+        <span>This is a single-leg market. Legs panel shows multi-event combos.</span>
+      </div>
+    </div>`;
+  } catch (e) {
+    panel.innerHTML = '<div class="legs-placeholder">Error loading legs</div>';
+  }
+}
+
+async function showMarketDetail(ticker) {
+  document.getElementById('marketModal').classList.add('open');
+  document.getElementById('modalTitle').textContent = ticker;
+  document.getElementById('modalContent').innerHTML = '<dt>Loading...</dt><dd></dd>';
+  try {
+    const data = await api(`/api/market/${encodeURIComponent(ticker)}`);
+    const m = data.market;
+    const fields = [['Title', m.title], ['Status', m.status], ['Yes Bid', m.yes_bid_dollars], ['Yes Ask', m.yes_ask_dollars], ['No Bid', m.no_bid_dollars], ['No Ask', m.no_ask_dollars], ['Last Price', m.last_price_dollars], ['Volume', Number(m.volume_fp || 0).toLocaleString()], ['Open Interest', Number(m.open_interest_fp || 0).toLocaleString()], ['Close Time', m.close_time], ['Result', m.result || 'Pending']];
+    document.getElementById('modalContent').innerHTML = fields.map(([k,v]) => `<dt>${k}</dt><dd>${v || '--'}</dd>`).join('');
+  } catch (e) {
+    document.getElementById('modalContent').innerHTML = `<dt>Error</dt><dd>${e.message}</dd>`;
+  }
+}
+function closeModal() { document.getElementById('marketModal').classList.remove('open'); }
+document.getElementById('marketModal').addEventListener('click', e => { if (e.target.classList.contains('modal-overlay')) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeTradePanel(); } });
+
+async function loadFills() {
+  try {
+    const data = await api('/api/fills?limit=50');
+    const tbody = document.getElementById('fillsBody');
+    if (!data.fills.length) { tbody.innerHTML = '<tr><td colspan="6" class="dim" style="text-align:center;">No fills</td></tr>'; return; }
+    tbody.innerHTML = data.fills.map(f => {
+      const time = (f.created_time || '').substring(11, 19);
+      return `<tr><td class="dim">${time}</td><td title="${f.ticker}">${shortStr(f.ticker, 25)}</td><td><span class="${f.side === 'yes' ? 'pos' : 'neg'}">${(f.side||'').toUpperCase()}</span></td><td><span class="pos">${(f.action||'').toUpperCase()}</span></td><td class="right">${f.yes_price || 0}c</td><td class="right">${f.count || 0}</td></tr>`;
+    }).join('');
+  } catch (e) { toast('Failed to load fills', 'error'); }
+}
+
+async function loadOrders() {
+  const tbody = document.getElementById('ordersBody');
+  tbody.innerHTML = '<tr><td colspan="5" class="dim" style="text-align:center;">No resting orders</td></tr>';
+}
+
+function openTradePanel() { document.getElementById('tradeOverlay').classList.add('open'); }
+function closeTradePanel() { document.getElementById('tradeOverlay').classList.remove('open'); }
+document.getElementById('tradeOverlay').addEventListener('click', e => { if (e.target.classList.contains('trade-overlay')) closeTradePanel(); });
+
+async function refreshAll() {
+  await Promise.all([loadAccount(), loadPositions()]);
+  if (selectedTicker) updateChart();
+}
+
+initChart();
+refreshAll();
+setInterval(refreshAll, 15000);
+</script>
+</body>
+</html>
